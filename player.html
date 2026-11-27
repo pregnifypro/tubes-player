@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Player bridge</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#p{position:absolute;inset:0;width:100%;height:100%}
+#m{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#ddd;font:14px system-ui,sans-serif;text-align:center;padding:16px}
+</style>
+</head>
+<body>
+<div id="p"></div>
+<div id="m"></div>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search);
+  var vid=(q.get('v')||'').replace(/[^\w-]/g,'');
+  var list=(q.get('list')||'').replace(/[^\w-]/g,'');
+  var start=parseInt(q.get('t')||'0',10)||0;
+  var auto=q.get('auto')==='1'?1:0;
+  var player=null,timer=null;
+  function send(o){try{parent.postMessage(Object.assign({dm:'ev'},o),'*')}catch(e){}}
+  function msg(t){var m=document.getElementById('m');m.textContent=t;m.style.display='flex'}
+  if(!vid&&!list){msg('No video id given.');return}
+  window.onYouTubeIframeAPIReady=function(){
+    var pv={playsinline:1,rel:0,modestbranding:1,autoplay:auto,start:start,origin:location.origin};
+    var cfg={width:'100%',height:'100%',playerVariables:pv,playerVars:pv,events:{
+      onReady:function(){send({s:'ready',d:player.getDuration?player.getDuration():0})},
+      onStateChange:function(e){
+        send({s:e.data,t:player.getCurrentTime(),d:player.getDuration()});
+        clearInterval(timer);
+        if(e.data===1)timer=setInterval(function(){send({s:1,t:player.getCurrentTime(),d:player.getDuration()})},1000);
+      },
+      onError:function(e){send({s:'error',e:e.data});msg('This video cannot be played here (code '+e.data+'). Open it on YouTube.')}
+    }};
+    if(vid)cfg.videoId=vid;
+    if(list){cfg.playerVars.listType='playlist';cfg.playerVars.list=list}
+    player=new YT.Player('p',cfg);
+  };
+  window.addEventListener('message',function(e){
+    if(e.source!==parent||!player||!e.data||e.data.dm!=='cmd')return;
+    var a=e.data.a;
+    try{
+      if(a==='play')player.playVideo();
+      else if(a==='pause')player.pauseVideo();
+      else if(a==='seek')player.seekTo(+e.data.t||0,true);
+      else if(a==='next')player.nextVideo();
+      else if(a==='prev')player.previousVideo();
+      else if(a==='rate')player.setPlaybackRate(+e.data.r||1);
+    }catch(x){}
+  });
+  var s=document.createElement('script');
+  s.src='https://www.youtube.com/iframe_api';
+  s.onerror=function(){msg('Could not reach YouTube. Check your internet.')};
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>
