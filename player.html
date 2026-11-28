@@ -2,39 +2,68 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Player bridge</title>
+<title>DermoMed Tubes player</title>
 <style>
-html,body{margin:0;height:100%;background:#000;overflow:hidden}
-#p{position:absolute;inset:0;width:100%;height:100%}
-#m{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#ddd;font:14px system-ui,sans-serif;text-align:center;padding:16px}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
+#p,#p iframe,#p video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+#m{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#ddd;font-size:14px;text-align:center;padding:16px;z-index:2}
+#bar{position:absolute;left:0;right:0;top:0;z-index:5;display:none;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) 8px 6px;background:linear-gradient(#000c,#0000);pointer-events:none}
+#bar button{pointer-events:auto;border:0;border-radius:12px;background:#000a;color:#fff;height:36px;min-width:36px;padding:0 12px;font-size:14px;display:flex;align-items:center;gap:6px}
+#bar span{flex:1;color:#fff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000}
 </style>
 </head>
 <body>
 <div id="p"></div>
 <div id="m"></div>
+<div id="bar"><button id="bk">&#8592; Back</button><span id="tt"></span><button id="fs">&#9974;</button></div>
 <script>
 (function(){
   var q=new URLSearchParams(location.search);
-  var vid=(q.get('v')||'').replace(/[^\w-]/g,'');
+  var kind=q.get('k')||(q.get('list')?'ytpl':'yt');
+  var vid=(q.get('v')||'').replace(/[^\w.-]/g,'');
   var list=(q.get('list')||'').replace(/[^\w-]/g,'');
   var start=parseInt(q.get('t')||'0',10)||0;
   var auto=q.get('auto')==='1'?1:0;
-  var player=null,timer=null;
+  var back=q.get('back')||'';
+  var file=q.get('f')||'';
+  var top0=window.top===window;
+  var player=null,timer=null,ct=start,dur=0,done=0,endF=0;
+  var P=document.getElementById('p');
   function send(o){try{parent.postMessage(Object.assign({dm:'ev'},o),'*')}catch(e){}}
   function msg(t){var m=document.getElementById('m');m.textContent=t;m.style.display='flex'}
-  if(!vid&&!list){msg('No video id given.');return}
+  function goBack(){
+    if(done)return;done=1;
+    var u=back;
+    if(/^(https?|file):/i.test(u)){
+      u+=(u.indexOf('?')>=0?'&':'?')+'dmt='+Math.floor(ct||0)+'&dmd='+Math.floor(dur||0)+(endF?'&dmx=1':'')+'#vid-play';
+      location.href=u;
+    }else history.back();
+  }
+  function ended(){if(!top0)return;endF=1;goBack()}
+  if(top0){
+    document.getElementById('bar').style.display='flex';
+    if(!/^https?:/i.test(file)){msg('Bad file link.');return}
+    var v=document.createElement('video');v.controls=true;v.playsInline=true;v.autoplay=true;v.src=file;
+    v.onloadedmetadata=function(){if(start)v.currentTime=start};
+    v.ontimeupdate=function(){ct=v.currentTime;dur=v.duration||0;send({s:1,t:ct,d:dur})};
+    v.onended=function(){send({s:0,t:ct,d:dur});ended()};
+    v.onerror=function(){msg('This file cannot be played.')};
+    P.appendChild(v);return;
+  }
   window.onYouTubeIframeAPIReady=function(){
     var pv={playsinline:1,rel:0,modestbranding:1,autoplay:auto,start:start,origin:location.origin};
     var cfg={width:'100%',height:'100%',playerVariables:pv,playerVars:pv,events:{
-      onReady:function(){send({s:'ready',d:player.getDuration?player.getDuration():0})},
+      onReady:function(){dur=player.getDuration?player.getDuration():0;send({s:'ready',d:dur})},
       onStateChange:function(e){
-        send({s:e.data,t:player.getCurrentTime(),d:player.getDuration()});
+        ct=player.getCurrentTime();dur=player.getDuration();
+        send({s:e.data,t:ct,d:dur});
         clearInterval(timer);
-        if(e.data===1)timer=setInterval(function(){send({s:1,t:player.getCurrentTime(),d:player.getDuration()})},1000);
+        if(e.data===1)timer=setInterval(function(){ct=player.getCurrentTime();dur=player.getDuration();send({s:1,t:ct,d:dur})},1000);
+        if(e.data===0)ended();
       },
-      onError:function(e){send({s:'error',e:e.data});msg('This video cannot be played here (code '+e.data+'). Open it on YouTube.')}
+      onError:function(e){send({s:'error',e:e.data});msg('This video cannot be played here (code '+e.data+'). Press Back and use Open on YouTube.')}
     }};
     if(vid)cfg.videoId=vid;
     if(list){cfg.playerVars.listType='playlist';cfg.playerVars.list=list}
