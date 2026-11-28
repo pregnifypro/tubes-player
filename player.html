@@ -39,12 +39,24 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:syste
     if(/^(https?|file):/i.test(u)){
       u+=(u.indexOf('?')>=0?'&':'?')+'dmt='+Math.floor(ct||0)+'&dmd='+Math.floor(dur||0)+(endF?'&dmx=1':'')+'#vid-play';
       location.href=u;
-    }else history.back();
+      setTimeout(function(){done=0;endF=0;try{history.go(-2)}catch(x){}},900);
+    }else{done=0;history.go(-2)}
   }
   function ended(){if(!top0)return;endF=1;goBack()}
   if(top0){
     document.getElementById('bar').style.display='flex';
-    if(!/^https?:/i.test(file)){msg('Bad file link.');return}
+    document.getElementById('tt').textContent=q.get('ti')||'';
+    document.getElementById('bk').onclick=goBack;
+    document.getElementById('fs').onclick=function(){var e=document.documentElement;try{(e.requestFullscreen||e.webkitRequestFullscreen).call(e)}catch(x){}try{screen.orientation.lock('landscape')}catch(x){}};
+    try{history.pushState({p:1},'');addEventListener('popstate',function(){if(!done)goBack()})}catch(x){}
+  }
+  function ifr(src,allow){P.innerHTML='';var f=document.createElement('iframe');f.src=src;f.allow=allow;f.allowFullscreen=true;f.setAttribute('referrerpolicy','strict-origin-when-cross-origin');P.appendChild(f)}
+  if(!vid&&!list&&!file){msg('No video given.');return}
+  if(kind==='vm'){ifr('https://player.vimeo.com/video/'+vid+'?autoplay=1#t='+start+'s','autoplay;fullscreen;picture-in-picture');return}
+  if(kind==='dm'){ifr('https://geo.dailymotion.com/player.html?video='+vid+'&mute=0&startTime='+start,'autoplay;fullscreen');return}
+  if(kind==='ia'){ifr('https://archive.org/embed/'+vid,'fullscreen');return}
+  if(kind==='file'){
+    if(/^\/\//.test(file))file='https:'+file;if(!/^https?:/i.test(file)){msg('Bad file link.');return}
     var v=document.createElement('video');v.controls=true;v.playsInline=true;v.autoplay=true;v.src=file;
     v.onloadedmetadata=function(){if(start)v.currentTime=start};
     v.ontimeupdate=function(){ct=v.currentTime;dur=v.duration||0;send({s:1,t:ct,d:dur})};
